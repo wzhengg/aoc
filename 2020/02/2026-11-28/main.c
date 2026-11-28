@@ -130,18 +130,19 @@ int main(void)
 	  expect_char(&parser, '-');
 	  uint64_t b = parse_number(&parser);
 	  expect_char(&parser, ' ');
-	  uint8_t ch = parse_char(&parser);
+	  uint8_t c = parse_char(&parser);
 	  expect_char(&parser, ':');
 	  expect_char(&parser, ' ');
-	  String pass = parse_word(&parser);
+	  String s = parse_word(&parser);
 	  expect_char(&parser, '\n');
 
-	  uint64_t count = 0;
-	  for (uint64_t i = 0; i < pass.size; ++i)
-		if (pass.data[i] == ch)
-		  count++;
-	  if (between(count, a, b))
-		res++;
+	  if (a == 0 || b == 0 || a > s.size || b > s.size)
+		  continue;
+	  a--;
+	  b--;
+
+	  if ((s.data[a] == c || s.data[b] == c) && s.data[a] != s.data[b])
+		  res++;
 	}
 
 	printf("%lu\n", res);
