@@ -8,20 +8,24 @@
 
 #include <stdlib.h>
 
-#define MAX 999
-
 typedef struct {
 	int16_t id;
 	int16_t count;
 } Item;
 
+#define MAX 999
 static Item items[MAX+1];
 
 static int cmp(const void *a, const void *b)
 {
 	const Item *x = a;
 	const Item *y = b;
-	return y->count - x->count;
+	// sort 0s to the end
+	if (x->count == 0)
+		return 1;
+	if (y->count == 0)
+		return -1;
+	return x->count - y->count;
 }
 
 int main(void)
