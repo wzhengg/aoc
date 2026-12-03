@@ -31,14 +31,17 @@ int main(void)
 		for (int c = 0; c < N-1; ++c) {
 			if (input[r*(N+1)+c] != '#')
 				continue;
-			for (int x = c+1; x < N; ++x) {
-				if (input[r*(N+1)+x] != '#')
-					continue;
-				int s = x - c;
-				if (r+s >= N)
-					break;
-				if (input[(r+s)*(N+1)+c] == '#' && input[(r+s)*(N+1)+x] == '#')
-					count++;
+			for (int rr = r; rr < N-1; ++rr) {
+				for (int cc = c+1; cc < N; ++cc) {
+					if (input[rr*(N+1)+cc] != '#')
+						continue;
+					int x = cc - c;
+					int y = rr - r;
+					if (rr+x >= N || c-y < 0)
+						break;
+					if (input[(rr+x)*(N+1)+cc-y] == '#' && input[(r+x)*(N+1)+c-y] == '#')
+						count++;
+				}
 			}
 		}
 	}
