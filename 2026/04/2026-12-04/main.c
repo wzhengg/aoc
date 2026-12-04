@@ -16,6 +16,15 @@ static String str(char *data, size_t size)
 	return (String){.data = data, .size = size};
 }
 
+static String cat(String a, String b, Arena *arena)
+{
+	String s = {0};
+	s.size = a.size + b.size;
+	s.data = arena_resize_align(arena, a.data, a.size, s.size, __alignof(char));
+	memcpy(s.data+a.size, b.data, b.size);
+	return s;
+}
+
 typedef struct {
 	String a;
 	String b;
@@ -56,7 +65,7 @@ static int is_repeating_seq(String s, String seq)
 	return 1;
 }
 
-static int f(String s)
+static int get_fewest_instructions(String s)
 {
 	size_t len;
 	for (len = 1; len <= s.size; ++len) {
@@ -66,6 +75,8 @@ static int f(String s)
 	}
 	return len;
 }
+
+static uint8_t mem[32*1024*1024];
 
 int main(void)
 {
@@ -85,14 +96,18 @@ int main(void)
 	if (close(fd) < 0)
 		fatalf("close failed\n");
 
-	int res = 0;
+	Arena arena;
+	arena_init(&arena, mem, sizeof(mem));
+
+	String barcode = {0};
 	String input = {buf, size};
 	Pair pair = {.b = input};
 	while (pair.b.size) {
 		pair = cut(pair.b, '\n');
-		res += f(pair.a);
+		barcode = cat(barcode, pair.a, &arena);
 	}
 
+	int res = get_fewest_instructions(barcode);
 	printf("%d\n", res);
 
 	if (munmap(buf, size) < 0)

@@ -9,6 +9,9 @@
 
 #define ARRAYCOUNT(a) (sizeof(a) / sizeof(*(a)))
 
+#define MIN(x, y) ((x) < (y) ? (x) : (y))
+#define MAX(x, y) ((x) > (y) ? (x) : (y))
+
 void fatalf(const char *restrict fmt, ...);
 
 typedef struct {
@@ -20,6 +23,7 @@ typedef struct {
 void arena_init(Arena *arena, uint8_t *buf, uint64_t len);
 void *arena_alloc_align(Arena *arena, uint64_t size, uint64_t align);
 #define arena_alloc(a, T, n) (T *)arena_alloc_align(a, (n)*sizeof(T), __alignof__(T))
+void *arena_resize_align(Arena *arena, void *ptr, uint64_t old_size, uint64_t new_size, uint64_t align);
 
 typedef struct {
 	Arena *arena;
@@ -64,6 +68,35 @@ void *arena_alloc_align(Arena *arena, uint64_t size, uint64_t align)
 	void *p = arena->buf + off;
 	arena->off = off + size;
 	return memset(p, 0, size);
+}
+
+void *arena_resize_align(Arena *arena, void *ptr, uint64_t old_size, uint64_t new_size, uint64_t align)
+{
+	// assume align is the same as for the original allocation
+
+	// pointer arithmetic on NULL is undefined
+	if (!ptr || !old_size)
+		return arena_alloc_align(arena, new_size, align);
+
+	uint8_t *old = ptr;
+
+	// old is out of bounds of arena buffer
+	if (old < arena->buf || old >= arena->buf+arena->len)
+		*(int *)0 = 0; // we have assert at home
+
+	void *new = ptr;
+	if (old+old_size != arena->buf+arena->off) {
+		new = arena_alloc_align(arena, new_size, align);
+		memmove(new, old, MIN(old_size, new_size));
+	} else if (new_size <= old_size) {
+		uint64_t diff = old_size - new_size;
+		arena->off -= diff;
+	} else {
+		uint64_t size = new_size - old_size;
+		arena_alloc_align(arena, size, align);
+	}
+
+	return new;
 }
 
 ArenaTemp arena_temp_begin(Arena *arena)
