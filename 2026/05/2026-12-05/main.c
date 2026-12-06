@@ -90,56 +90,26 @@ static int parseint(String s)
 
 typedef struct {
 	String  *arr;
-	uint64_t cap;
-	uint64_t len;
+	uint32_t cap;
+	uint32_t len;
 } Strings;
 
 static String *push(Strings *strs, Arena *arena)
 {
 	if (strs->len >= strs->cap) {
-		uint64_t new_cap = strs->cap ? 2*strs->cap : 1;
+		uint32_t new_cap = strs->cap ? 2*strs->cap : 1;
 		strs->arr = arena_resize_align(arena, strs->arr, strs->cap*sizeof(String), new_cap*sizeof(String), __alignof(String));
 		strs->cap = new_cap;
 	}
 	return strs->arr + strs->len++;
 }
 
-typedef struct Set Set;
-struct Set {
-	Set *child[4];
-	int  key;
-};
-
-static uint32_t hash32(uint32_t x)
-{
-	x ^= x >> 16;
-    x *= 0x85ebca6b;
-    x ^= x >> 13;
-    x *= 0xc2b2ae35;
-    x ^= x >> 16;
-	return x;
-}
-
-static int set_contains(Set **m, int key, Arena *arena)
-{
-	for (uint32_t h = hash32(key); *m; h <<= 2) {
-		if ((*m)->key == key)
-			return 1;
-		m = &(*m)->child[h>>30];
-	}
-	if (!arena)
-		return 0;
-	*m = arena_alloc(arena, Set, 1);
-	(*m)->key = key;
-	return 0;
-}
-
-static int oct(int x)
+static uint32_t dec_to_oct(uint32_t x)
 {
 	int p = 0;
 	while (pow(8, p) < x)
 		p++;
-	int r = 0;
+	uint32_t r = 0;
 	while (p >= 0) {
 		int n = x / (int)pow(8, p);
 		r = r*10 + n;
@@ -149,13 +119,13 @@ static int oct(int x)
 	return r;
 }
 
-static int replace_digits(int x, int from, int to)
+static uint32_t replace_digits(uint32_t x, uint32_t from, uint32_t to)
 {
-	int tmp = x;
+	uint32_t tmp = x;
 	int p = 0;
 	do {
 		if (tmp%10 == from) {
-			int m = x % (int)powf(10, p);
+			uint32_t m = x % (int)powf(10, p);
 			x /= powf(10, p+1);
 			x = x*powf(10, p+1) + to*powf(10, p);
 			x += m;
@@ -165,30 +135,29 @@ static int replace_digits(int x, int from, int to)
 	return x;
 }
 
-static int op(String btn, int val)
+static uint32_t do_op(String op, uint32_t val)
 {
-	String s = unbracket(btn);
-	switch (s.data[0]) {
+	switch (op.data[0]) {
 	case 'b': {
 		val /= 10;
 		break;
 	}
 	case 'o': {
-		val = oct(val);
+		val = dec_to_oct(val);
 		break;
 	}
 	case '*': {
-		String num = str(s.data+1, s.size-1);
+		String num = str(op.data+1, op.size-1);
 		val *= parseint(num);
 		break;
 	}
 	case '/': {
-		String num = str(s.data+1, s.size-1);
+		String num = str(op.data+1, op.size-1);
 		val /= parseint(num);
 		break;
 	}
 	default: {
-		Pair p = cutsep(s, STR("->"));
+		Pair p = cutsep(op, STR("->"));
 		if (p.tail.size) {
 			int a = parseint(p.head);
 			int b = parseint(p.tail);
@@ -202,17 +171,18 @@ static int op(String btn, int val)
 	return val;
 }
 
-static void backtrack(Strings btns, int n, int val, Set **set, int *sum, Arena *arena)
+static uint32_t dfs(Strings ops, uint32_t val)
 {
-	if (n <= 0) {
-		if (!set_contains(set, val, arena))
-			*sum += val;
-		return;
+	static uint8_t set[10000] = {0};
+	if (val >= ARRAYCOUNT(set) || set[val])
+		return 0;
+	set[val] = 1;
+	uint32_t sum = val;
+	for (uint32_t i = 0; i < ops.len; ++i) {
+		uint32_t next = do_op(ops.arr[i], val);
+		sum += dfs(ops, next);
 	}
-	for (uint64_t i = 0; i < btns.len; ++i) {
-		int nextval = op(btns.arr[i], val);
-		backtrack(btns, n-1, nextval, set, sum, arena);
-	}
+	return sum;
 }
 
 int main(void)
@@ -233,22 +203,20 @@ int main(void)
 	if (close(fd) < 0)
 		fatalf("close failed\n");
 
-	static uint8_t mem[10*1024];
+	static uint8_t mem[1024];
 	Arena arena;
 	arena_init(&arena, mem, sizeof(mem));
 
-	Strings strs = {0};
+	Strings ops = {0};
 	String input = {buf, size};
 	Pair pair = {.tail = input};
 	while (pair.tail.size) {
 		pair = cutset(pair.tail, STR(" \n"));
-		*push(&strs, &arena) = pair.head;
+		*push(&ops, &arena) = unbracket(pair.head);
 	}
 
-	Set *set = 0;
-	int res = 0;
-	backtrack(strs, 3, 0, &set, &res, &arena);
-	printf("%d\n", res);
+	uint32_t sum = dfs(ops, 0);
+	printf("%u\n", sum);
 
 	if (munmap(buf, size) < 0)
 		fatalf("munmap failed\n");
